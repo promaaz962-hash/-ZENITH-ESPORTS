@@ -652,4 +652,148 @@ def teams():
             c.commit()
             c.close()
             log(user["id"], "team_created", name)
-            flash("
+            flash("Team created.")
+        except sqlite3.IntegrityError:
+            c.rollback()
+            flash("Team name already exists or you already belong to a team.")
+        c.close()
+        return redirect(url_for("teams"))
+
+    my_team = c.execute("""
+        SELECT t.* FROM teams t
+        JOIN team_members m ON m.team_id=t.id
+        WHERE m.user_id=?
+    """, (user["id"],)).fetchone()
+
+    members = c.execute("""
+        SELECT u.username, u.email
+        FROM users u
+        JOIN team_members m ON m.user_id=u.id
+        WHERE m.team_id=?
+    """, (my_team["id"],)).fetchall() if my_team else []
+
+    c.close()
+    return render_template("teams.html", team=my_team, members=members)
+
+
+@app.route("/wallet", methods=["GET", "POST"])
+@login_required
+def wallet():
+    user = current_user()
+
+    if request.method == "POST":
+        kind = request.form.get("kind", "")
+        method = request.form.get("method", "")
+        amount = int(request.form.get("amount", "0"))
+        account = request.form.get("account", "").strip()
+        transaction_id = request.form.get("transaction_id", "").strip()
+
+        allowed = DEPOSIT_METHODS if kind == "deposit" else WITHDRAWAL_METHODS
+
+        if method not in allowed or amount <= 0 or not account:
+            flash("Please check your payment details.")
+            return redirect(url_for("wallet"))
+
+        if kind == "withdrawal" and amount > user["coins"]:
+            flash("Insufficient coins.")
+            return redirect(url_for("wallet"))
+
+        c = db()
+        c.execute("""
+            INSERT INTO payments
+            (user_id, kind, amount, method, account,
+             transaction_id, status, created_at)
+            VALUES (?, ?, ?, ?, ?, ?, 'pending', ?)
+        """, (
+            user["id"], kind, amount, method, account,
+            transaction_id, now().isoformat()
+        ))
+        c.commit()
+        c.close()
+
+        log(user["id"], "wallet_request", f"{kind} {amount}")
+        flash("Your request has been submitted for admin approval.")
+        return redirect(url_for("wallet"))
+
+    c = db()
+    payments = c.execute("""
+        SELECT * FROM payments
+        WHERE user_id=?
+        ORDER BY id DESC
+    """, (user["id"],)).fetchall()
+    c.close()
+
+    return render_template("wallet.html", payments=payments, user=user)
+
+
+@app.route("/leaderboard")
+def leaderboard():
+    c = db()
+    players = c.execute("""
+        SELECT u.username, u.coins,
+        (SELECT COUNT(*) FROM tournament_results r
+         WHERE r.user_id=u.id AND r.position=1) AS wins
+        FROM users u
+        WHERE u.role='player'
+        ORDER BY wins DESC, u.coins DESC
+    """).fetchall()
+    c.close()
+
+    return render_template("leaderboard.html", players=players)
+
+
+@app.route("/admin")
+@login_required
+@admin_required
+def admin():
+    c = db()
+
+    users = c.execute("SELECT * FROM users ORDER BY id DESC").fetchall()
+    tournaments = c.execute(
+        "SELECT * FROM tournaments ORDER BY id DESC"
+    ).fetchall()
+
+    payments = c.execute("""
+        SELECT payments.*, users.username, users.email
+        FROM payments
+        JOIN users ON users.id=payments.user_id
+        ORDER BY payments.id DESC
+    """).fetchall()
+
+    suspensions = c.execute("""
+        SELECT suspensions.*, users.username
+        FROM suspensions
+        JOIN users ON users.id=suspensions.user_id
+        ORDER BY suspensions.id DESC
+    """).fetchall()
+
+    matches = c.execute(
+        "SELECT * FROM matches ORDER BY id DESC"
+    ).fetchall()
+
+    logs = c.execute(
+        "SELECT * FROM activity_logs ORDER BY id DESC LIMIT 100"
+    ).fetchall()
+
+    c.close()
+
+    return render_template(
+        "admin.html",
+        users=users,
+        tournaments=tournaments,
+        payments=payments,
+        suspensions=suspensions,
+        matches=matches,
+        logs=logs
+    )
+
+
+@app.errorhandler(413)
+def too_large(error):
+    return "File is too large.", 413
+
+
+init_db()
+
+if __name__ == "__main__":
+    app.run(debug=False)
