@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="container">
+    <h2>{{ tournament.name }}</h2>
+
+    <p><strong>Game:</strong> Free Fire</p>
+    <p><strong>Description:</strong> {{ tournament.description }}</p>
+    <p><strong>Entry Fee:</strong> {{ tournament.entry_fee }} coins</p>
+    <p><strong>Prize:</strong> {{ tournament.prize }}</p>
+    <p><strong>Status:</strong> {{ tournament.status }}</p>
+
+    <form method="POST">
+        <button type="submit">Join Tournament</button>
+    </form>
+
+    <a href="{{ url_for('dashboard') }}">Back to Dashboard</a>
+</div>
+{% endblock %}
