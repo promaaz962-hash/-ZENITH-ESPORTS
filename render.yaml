@@ -1,3 +1,4 @@
+
 services:
   - type: web
     name: zenith-esports
@@ -9,8 +10,7 @@ services:
       - key: SECRET_KEY
         generateValue: true
       - key: DATABASE_PATH
-        value: /var/data/zenith.sqlite3
-    disk:
-      name: zenith-data
-      mountPath: /var/data
-      sizeGB: 1
+        value: zenith.sqlite3
+      - key: BOOTSTRAP_TOKEN
+        sync: false
+        
